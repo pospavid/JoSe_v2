@@ -30,6 +30,8 @@ def fetch(site):
         return html
     r = requests.get(site["url"], headers={"User-Agent": UA}, timeout=30)
     r.raise_for_status()
+    if "charset" not in r.headers.get("content-type", "").lower():
+        r.encoding = r.apparent_encoding  # bez hlavičky by requests hádalo latin-1
     return r.text
 
 
@@ -56,6 +58,7 @@ def scrape(site):
         it = {k: pick(n, f.get(k), base) for k in FIELDS}
         if not (it["title"] or it["summary"]):
             continue
+        it["text"] = it["title"] or it["summary"]  # text z vybraného prvku
         it["title"] = it["title"] or site["title"]
         it["link"] = it["link"] or base
         key = it["link"] if list_mode and it["link"] != base else it["title"] + (it["summary"] or "")
@@ -64,14 +67,18 @@ def scrape(site):
     return items
 
 
-def merge_state(site, items):
+def load_state(site):
     p = STATE / f"{site['id']}.json"
-    old = json.loads(p.read_text()) if p.exists() else []
+    return json.loads(p.read_text()) if p.exists() else []
+
+
+def merge_state(site, items):
+    old = load_state(site)
     known = {i["guid"] for i in old}
     now = dt.datetime.now(dt.timezone.utc).isoformat()
     new = [dict(i, first_seen=now) for i in items if i["guid"] not in known]
     merged = (new + old)[: site.get("keep", 100)]
-    p.write_text(json.dumps(merged, ensure_ascii=False, indent=1))
+    (STATE / f"{site['id']}.json").write_text(json.dumps(merged, ensure_ascii=False, indent=1))
     return merged
 
 
@@ -83,7 +90,21 @@ def to_dt(s):
         return None
 
 
+def when(i):
+    return to_dt(i.get("date") or "") or dt.datetime.fromisoformat(i["first_seen"])
+
+
+def body_html(i, extra=""):
+    body = i.get("summary") or ""
+    if body == (i.get("text") or ""):
+        body = ""  # nezdvojovat text, který už je v titulku
+    if i.get("image"):
+        body = f'<img src="{i["image"]}"><br>{body}'
+    return body + extra
+
+
 def write_feed(site, items, pages_base):
+    """Volitelný samostatný feed jednoho webu (per_site_feeds: true)."""
     fg = FeedGenerator()
     fg.id(site["url"])
     fg.title(site["title"])
@@ -95,13 +116,40 @@ def write_feed(site, items, pages_base):
         fe.id(i["guid"])
         fe.title(i["title"])
         fe.link(href=i["link"])
-        body = i.get("summary") or ""
-        if i.get("image"):
-            body = f'<img src="{i["image"]}"><br>{body}'
-        fe.description(body)
-        fe.pubDate(to_dt(i.get("date") or "") or dt.datetime.fromisoformat(i["first_seen"]))
+        fe.description(body_html(i))
+        fe.pubDate(when(i))
     OUT.mkdir(parents=True, exist_ok=True)
     fg.rss_file(OUT / f"{site['id']}.xml", pretty=True)
+
+
+def write_combined(cfg, pages_base):
+    """Jeden společný feed ze všech webů, titulek ve tvaru 'id: text'."""
+    name = cfg.get("feed_file", "all")
+    title = cfg.get("feed_title", "Sledované weby")
+    entries = []
+    for site in cfg["sites"]:  # ze state, takže selhaný web neztratí staré položky
+        for i in load_state(site):
+            entries.append((when(i), site, i))
+    entries.sort(key=lambda e: e[0], reverse=True)
+
+    fg = FeedGenerator()
+    fg.id(f"{pages_base}/feeds/{name}.xml")
+    fg.title(title)
+    fg.link(href=pages_base, rel="alternate")
+    fg.link(href=f"{pages_base}/feeds/{name}.xml", rel="self")
+    fg.description(cfg.get("feed_description", title))
+    for w, site, i in entries[: cfg.get("max_items", 300)]:
+        text = i.get("text") or i["title"]
+        fe = fg.add_entry(order="append")
+        fe.id(f"{site['id']}:{i['guid']}")
+        fe.title(f"{site['id']}: {text}")
+        fe.link(href=i["link"])
+        fe.description(body_html(i, f"<p><small>{site['title']}</small></p>"))
+        fe.pubDate(w)
+        fe.category(term=site["id"])
+    OUT.mkdir(parents=True, exist_ok=True)
+    fg.rss_file(OUT / f"{name}.xml", pretty=True)
+    print(f"Společný feed: {min(len(entries), cfg.get('max_items', 300))} položek -> feeds/{name}.xml")
 
 
 def main():
@@ -120,16 +168,20 @@ def main():
             if test:
                 print(f"== {site['id']}: {len(items)} položek")
                 for i in items[:5]:
-                    print(" ", i["title"], "|", i["link"])
+                    print("  ", f"{site['id']}: {i['text']}", "|", i["link"])
                 continue
             if not items:
                 raise RuntimeError("žádné položky – změnil se web/selektory?")
-            write_feed(site, merge_state(site, items), pages_base)
+            merged = merge_state(site, items)
+            if cfg.get("per_site_feeds"):
+                write_feed(site, merged, pages_base)
             print(f"OK   {site['id']}: {len(items)} položek")
         except Exception as e:
             failed += 1
             print(f"FAIL {site['id']}: {e}", file=sys.stderr)
-    sys.exit(1 if failed else 0)  # selhání → Actions pošle e-mail
+    if not test:
+        write_combined(cfg, pages_base)
+    sys.exit(1 if failed else 0)  # selhání -> Actions pošle e-mail
 
 
 if __name__ == "__main__":
