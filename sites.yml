@@ -1,7 +1,7 @@
 pages_base: https://USER.github.io/REPO
 sites:
 - id: 'zememeric'
-  title: Pøehled pracovních nabídek - Zemìmìøiè
+  title: Zememeric
   url: https://www.zememeric.cz/inzerce-pracovni-nabidky-prehled/
   item: a.zei-card__link
   fields:
