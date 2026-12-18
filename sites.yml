@@ -10,3 +10,14 @@ sites:
   fields:
     title: span.zei-card__title
     link: '@href'
+- id: GisPortal
+  title: GisPortal
+  url: https://gisportal.cz/pracovni-nabidky/
+  item: li.post-33029.job_listing.type-job_listing.status-publish.hentry > a
+  fields:
+    title: h3
+    link: '@href'
+    summary: div.company
+    date: li.date
+    image: img.company_logo@src
+  render: true
