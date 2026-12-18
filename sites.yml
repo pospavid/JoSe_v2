@@ -1,4 +1,7 @@
 pages_base: https://USER.github.io/REPO
+feed_file: all
+feed_title: JoSe
+per_site_feeds: false
 sites:
 - id: 'zememeric'
   title: Zememeric
