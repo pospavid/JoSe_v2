@@ -1,0 +1,6 @@
+requests
+beautifulsoup4
+lxml
+pyyaml
+feedgen
+python-dateutil
