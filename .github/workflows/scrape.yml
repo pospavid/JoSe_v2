@@ -2,6 +2,7 @@ name: scrape
 on:
   schedule:
     - cron: "17 5 * * *"      # 1× denně (UTC) 
+  workflow_dispatch:
 permissions:
   contents: write
 concurrency: scrape
