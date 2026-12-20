@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Interaktivní výběr prvků na stránce -> YAML blok pro sites.yml.
 
-Použití:  python pick_site.py https://web.cz/novinky
+Použití:  python pick_site.py "https://web.cz/novinky?a=1&b=2"   (URL vždy v uvozovkách, kvůli znaku &)
+          nebo bez argumentu, URL se pak zeptá.
 Vyžaduje: pip install playwright pyyaml (+ requirements.txt) a  playwright install chromium
 """
 import json
@@ -32,6 +33,7 @@ const STEPS = [
 const res = {};
 let step = 0, cand = null, candSel = null, clicked = null, root = null;
 let items = [], matches = [], msg = '', info = '', done = false;
+let mode = 'pick', allItems = [], bmatches = [], blocked = [];
 let panel, hov, layer;
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -109,6 +111,29 @@ function toRef(el) {
   return t || null;
 }
 
+const qaOutside = sel => {
+  try { return [...document.querySelectorAll(sel)].filter(e => !e.closest('#__pk')); } catch (e) { return []; }
+};
+const isBlockedEl = el => blocked.some(b => b.els.some(x => x.el === el || x.el.contains(el)));
+const recomputeItems = () => { items = allItems.filter(i => !isBlockedEl(i)); };
+
+// selektor pro blokování (jako kosmetický filtr uBlocku): #id, nebo tag.třída, případně s rodiči
+function blockSel(el) {
+  if (el.id && /^[A-Za-z][\w-]*$/.test(el.id) && qaOutside('#' + el.id).length === 1) return '#' + el.id;
+  const parts = [seg(el)];
+  let cur = el;
+  for (let i = 0; i < 4; i++) {
+    const sel = parts.join(' > ');
+    if (sel.includes('.') && qaOutside(sel).includes(el)) return sel;
+    cur = cur.parentElement;
+    if (!cur || cur === document.documentElement) break;
+    parts.unshift(seg(cur));
+  }
+  const path = [];
+  for (let c = el; c && c !== document.documentElement; c = c.parentElement) path.unshift(seg(c) + nth(c));
+  return path.join(' > ');
+}
+
 function mark(el, color, w) {
   const r = el.getBoundingClientRect();
   const d = document.createElement('div');
@@ -119,11 +144,18 @@ function mark(el, color, w) {
 }
 
 function compute() {
-  candSel = null; info = ''; msg = '';
+  candSel = null; info = ''; msg = ''; bmatches = [];
   if (!cand) return;
+  if (mode === 'block') {
+    candSel = blockSel(cand);
+    bmatches = qaOutside(candSel);
+    info = `${bmatches.length}× <code>${esc(candSel)}</code>`;
+    if (bmatches.length > 15) msg = 'Hodně shod, zkontroluj, že chceš skrýt všechny.';
+    return;
+  }
   if (step === 0) {
     candSel = itemSel(cand);
-    try { matches = [...document.querySelectorAll(candSel)]; } catch (e) { matches = []; }
+    matches = qaOutside(candSel).filter(m => !isBlockedEl(m));
     info = `${matches.length}× <code>${esc(candSel)}</code>`;
     if (matches.length < 2) msg = 'Selektor sedí jen na 1 prvek. Zkus ▲ nadřazený.';
   } else {
@@ -140,7 +172,22 @@ function compute() {
   }
 }
 
+const blockedList = () => blocked.map((b, i) =>
+  `<div class=g>🚫 <code>${esc(b.sel)}</code> (${b.els.length}×) <button data-a=undo data-i=${i}>✕</button></div>`).join('');
+
+function renderBlock() {
+  panel.innerHTML =
+    `<b>🚫 Blokování prvků</b>` +
+    `<div class=h>Klikni na prvek, který má scraper ignorovat (reklama, cookie lišta, promo). Červeně jsou všechny shody.</div>` +
+    `<div class=i>${info || '<i>zatím nic nevybráno</i>'}</div>` +
+    (msg ? `<div class=w>${esc(msg)}</div>` : '') +
+    `<div class=b><button data-a=up>▲ nadřazený</button><button data-a=down>▼ vnořený</button>` +
+    `<button data-a=ban ${candSel && bmatches.length ? '' : 'disabled'}>🚫 Zablokovat</button>` +
+    `<button data-a=mode>↩ Zpět k výběru</button><button data-a=move>⇄</button></div>${blockedList()}`;
+}
+
 function render() {
+  if (mode === 'block') return renderBlock();
   const [, label] = STEPS[step];
   const got = Object.entries(res).map(([k, v]) => `<div class=g>✓ ${k}: <code>${esc(v)}</code></div>`).join('');
   panel.innerHTML =
@@ -155,12 +202,13 @@ function render() {
     `<button data-a=ok ${candSel ? '' : 'disabled'}>✓ Potvrdit</button>` +
     `<button data-a=skip>${step === 0 ? 'Bez seznamu (jeden prvek)' : 'Přeskočit'}</button>` +
     (step > 0 ? `<button data-a=back>↶ Zpět</button><button data-a=done>Hotovo</button>` : '') +
-    `<button data-a=move>⇄</button></div>${got}`;
+    `<button data-a=mode>🚫 Blokovat prvky</button><button data-a=move>⇄</button></div>${got}${blockedList()}`;
 }
 
 function refresh() {
   layer.innerHTML = '';
-  (step === 0 ? matches : items).forEach(i => mark(i, '#2a9d3f', 2));
+  if (mode === 'block') bmatches.forEach(i => mark(i, '#d33', 2));
+  else (step === 0 ? matches : items).forEach(i => mark(i, '#2a9d3f', 2));
   if (cand) mark(cand, '#1a6dff', 3);
   render();
 }
@@ -168,14 +216,14 @@ function refresh() {
 function finish() {
   done = true;
   const { item, ...fields } = res;
-  window.pickerFinish(JSON.stringify({ item: item || null, fields, title: document.title }));
+  window.pickerFinish(JSON.stringify({ item: item || null, fields, remove: blocked.map(b => b.sel), title: document.title }));
   layer.innerHTML = ''; hov.style.display = 'none';
   panel.innerHTML = '<b>Hotovo ✓</b><div class=h>Vrať se do terminálu.</div>';
 }
 
-function act(a) {
+function act(a, idx) {
   if (a === 'up') {
-    const lim = step === 0 ? document.body : root;
+    const lim = (mode === 'block' || step === 0) ? document.body : root;
     if (cand && cand.parentElement && cand !== lim) cand = cand.parentElement;
   } else if (a === 'down') {
     const c = cand && [...cand.children].find(x => x.contains(clicked));
@@ -183,7 +231,7 @@ function act(a) {
   } else if (a === 'ok') {
     if (!candSel) return;
     res[STEPS[step][0]] = candSel;
-    if (step === 0) { root = cand; items = matches.slice(); }
+    if (step === 0) { root = cand; allItems = matches.slice(); items = matches.slice(); }
     cand = null; clicked = null; step++;
     if (step >= STEPS.length) return finish();
   } else if (a === 'skip') {
@@ -192,10 +240,22 @@ function act(a) {
     if (step >= STEPS.length) return finish();
   } else if (a === 'back') {
     step--; delete res[STEPS[step][0]];
-    if (step === 0) { root = null; items = []; matches = []; }
+    if (step === 0) { root = null; items = []; allItems = []; matches = []; }
     cand = null;
   } else if (a === 'done') {
     return finish();
+  } else if (a === 'mode') {
+    mode = mode === 'block' ? 'pick' : 'block'; cand = null; clicked = null;
+  } else if (a === 'ban') {
+    if (!candSel || !bmatches.length) return;
+    const els = bmatches.map(el => ({ el, prev: el.style.getPropertyValue('display'), pri: el.style.getPropertyPriority('display') }));
+    els.forEach(x => x.el.style.setProperty('display', 'none', 'important'));
+    blocked.push({ sel: candSel, els });
+    cand = null; clicked = null; recomputeItems();
+  } else if (a === 'undo') {
+    const b = blocked[idx]; if (!b) return;
+    b.els.forEach(x => x.prev ? x.el.style.setProperty('display', x.prev, x.pri) : x.el.style.removeProperty('display'));
+    blocked.splice(idx, 1); recomputeItems();
   } else if (a === 'move') {
     const left = panel.style.left === '12px';
     panel.style.left = left ? 'auto' : '12px';
@@ -216,6 +276,7 @@ function init() {
     '#__pk .b{display:flex;flex-wrap:wrap;gap:4px;margin:8px 0}' +
     '#__pk button{font:12px system-ui;padding:4px 8px;border:1px solid #888;border-radius:4px;background:#fff;color:#111;cursor:pointer}' +
     '#__pk button[data-a=ok]{background:#1a6dff;color:#fff;border-color:#1a6dff}' +
+    '#__pk button[data-a=ban]{background:#d33;color:#fff;border-color:#d33}' +
     '#__pk button:disabled{opacity:.4;cursor:default}#__pk code{font:12px monospace}';
   panel = document.createElement('div'); panel.id = '__pk';
   hov = document.createElement('div');
@@ -226,7 +287,7 @@ function init() {
   document.documentElement.append(st, layer, hov, panel);
   panel.addEventListener('click', e => {
     const b = e.target.closest('button');
-    if (b && b.dataset.a && !done) act(b.dataset.a);
+    if (b && b.dataset.a && !done) act(b.dataset.a, +b.dataset.i);
   });
   compute(); refresh();
 }
@@ -244,7 +305,7 @@ document.addEventListener('click', e => {
   if (done || inUI(e)) return;
   e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
   let el = e.target;
-  if (step > 0) {
+  if (mode === 'pick' && step > 0) {
     el = toRef(el);
     if (!el) { msg = 'Klikni dovnitř zeleně označené položky.'; render(); return; }
   }
@@ -296,9 +357,7 @@ def verify(site):
 
 
 def main():
-    if len(sys.argv) < 2:
-        sys.exit(__doc__)
-    url = sys.argv[1]
+    url = (sys.argv[1] if len(sys.argv) > 1 else input("URL: ")).strip().strip("\"'")
     print("Otevírám prohlížeč, vybírej prvky v panelu v rohu stránky…")
     r = run_browser(url)
     if not r:
@@ -313,6 +372,8 @@ def main():
     title = input(f"Název feedu [{r['title']}]: ").strip() or r["title"]
 
     site = {"id": sid, "title": title, "url": url}
+    if r.get("remove"):
+        site["remove"] = r["remove"]
     if r.get("item"):
         site["item"] = r["item"]
     site["fields"] = fields
