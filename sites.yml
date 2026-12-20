@@ -21,3 +21,14 @@ sites:
     date: li.date
     image: img.company_logo@src
   render: true
+- id: personalka-cz
+  title: PersonalkaCZ
+  url: https://personalka.cz/vyhledat?filters%5Bgeo%5D=30&filters%5Bposition%5D%5B%5D=pos%3A98&filters%5Bposition%5D%5B%5D=gis&filters%5Bposition%5D%5B%5D=pos%3A422
+  remove:
+  - div.text-right
+  item: div.py-3.px-3
+  fields:
+    title: a.min-w-0.text-queen-blue-dark.font-semibold
+    link: a.min-w-0.text-queen-blue-dark.font-semibold@href
+    summary: div.text-grey-dark.mt-1.leading-normal span.inline
+    image: img.p-2@src
