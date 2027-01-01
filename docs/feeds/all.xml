@@ -7,7 +7,23 @@
     <atom:link href="https://USER.github.io/REPO/feeds/all.xml" rel="self"/>
     <docs>http://www.rssboard.org/rss-specification</docs>
     <generator>python-feedgen</generator>
-    <lastBuildDate>Thu, 31 Dec 2026 13:09:58 +0000</lastBuildDate>
+    <lastBuildDate>Fri, 01 Jan 2027 13:42:27 +0000</lastBuildDate>
+    <item>
+      <title>personalka-cz: 24 900 Kč</title>
+      <link>https://personalka.cz/vyhledat?filters%5Bgeo%5D=30&amp;filters%5Bposition%5D%5B%5D=pos%3A98&amp;filters%5Bposition%5D%5B%5D=gis&amp;filters%5Bposition%5D%5B%5D=pos%3A422</link>
+      <description>&lt;p&gt;&lt;small&gt;PersonalkaCZ&lt;/small&gt;&lt;/p&gt;</description>
+      <guid isPermaLink="false">personalka-cz:2ba22b9a1b877ac3cd91c66128de62004abcb499</guid>
+      <category>personalka-cz</category>
+      <pubDate>Fri, 01 Jan 2027 13:42:27 +0000</pubDate>
+    </item>
+    <item>
+      <title>personalka-cz: 24 900 Kč</title>
+      <link>https://personalka.cz/vyhledat?filters%5Bgeo%5D=30&amp;filters%5Bposition%5D%5B%5D=pos%3A98&amp;filters%5Bposition%5D%5B%5D=gis&amp;filters%5Bposition%5D%5B%5D=pos%3A422</link>
+      <description>&lt;p&gt;&lt;small&gt;PersonalkaCZ&lt;/small&gt;&lt;/p&gt;</description>
+      <guid isPermaLink="false">personalka-cz:2ba22b9a1b877ac3cd91c66128de62004abcb499</guid>
+      <category>personalka-cz</category>
+      <pubDate>Fri, 01 Jan 2027 13:42:27 +0000</pubDate>
+    </item>
     <item>
       <title>personalka-cz: Geodet</title>
       <link>https://personalka.cz/711956</link>
